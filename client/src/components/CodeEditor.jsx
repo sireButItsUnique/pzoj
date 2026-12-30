@@ -5,9 +5,10 @@ const languages = {
     cpp: "cpp",
     c: "c",
     py: "python",
+    java: "java"
 };
 
-const CodeEditor = (props, ref) => {
+const CodeEditor = (props) => {
     const [lang, setLang] = useState("cpp");
     const [val, setVal] = useState("");
     const selectRef = useRef();
@@ -31,6 +32,8 @@ const CodeEditor = (props, ref) => {
                     <option value="cpp">C++20</option>
                     <option value="c">GNU C11</option>
                     <option value="py">Python3</option>
+                    <option value="java">Java</option>
+                    <option value="asm">NASM64</option>
                 </select>
             </div>
 
@@ -42,7 +45,6 @@ const CodeEditor = (props, ref) => {
                     setVal(e);
                     props.onChange(lang, e);
                 }}
-                ref={ref}
                 line={1}
                 className="border border-border rounded"
             />

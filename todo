@@ -1,0 +1,7 @@
+TODO:
+- Fix the hosting script to redirect logs to a file
+- Update docs to reflect the new build and hosting process
+- Rewrite the live leaderboard system
+- rate limit submissions per user
+- generator support
+- better sandboxing w/ docker

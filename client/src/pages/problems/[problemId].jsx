@@ -1,17 +1,11 @@
-import hljs from 'highlight.js/lib/core';
-import cpp from 'highlight.js/lib/languages/cpp';
-import python from 'highlight.js/lib/languages/python';
-hljs.registerLanguage('cpp', cpp);
-hljs.registerLanguage('python', python);
 import { useRouter } from "next/router";
 import Navbar from "@/components/Navbar";
 import PrimaryButton from "@/components/button/PrimaryButton";
 import CodeEditor from "@/components/CodeEditor";
 import ProblemStatement from "@/components/ProblemStatement";
-import ProblemEditorial from "@/components/ProblemEditorial";
 import ProblemSubmissions from "@/components/ProblemSubmissions";
 import Head from "next/head";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCode } from "@fortawesome/free-solid-svg-icons";
 
@@ -27,26 +21,22 @@ export default () => {
             console.log(newlang);
             console.log(localStorage.getItem(router.query.problemId + newlang));
             setVal(localStorage.getItem(router.query.problemId + newlang));
-			setTimeout(() => hljs.highlightAll(), 500);
         }
     }, [router]);
 
     
     const [problemSubmit, setProblemSubmit] = useState(false);
-    const [problemEditorial, setProblemEditorial] = useState(false);
     const [problemStatement, setProblemStatement] = useState(true);
-
-    const [expanded, setExpanded] = useState(false);
-    const [direction, setDirection] = useState(0); // 0 means next click should be clockwise; 1 means next click should be counter clockwise
 
     const [val, setVal] = useState("");
     const [lang, setLang] = useState("cpp");
 
     const [results, setResults] = useState([]);
     const [verdict, setVerdict] = useState(null);
+	const [done, setDone] = useState(true);
 
     const handleOnChange = (newlang, newval) => {
-        if (newlang != lang) {
+        if (newlang !== lang) {
             setLang(newlang);
             setVal(localStorage.getItem(router.query.problemId + newlang));
             localStorage.setItem(problemId + "lang", newlang);
@@ -67,10 +57,8 @@ export default () => {
             <Navbar
                 className=""
                 links={[
-                    { text: "Home", url: "/" },
-                    { text: "Problems", url: "/problems" },
-                    { text: "Learn", url: "/learn" },
-                    { text: "Recommended", url: "/recommended" },
+                    { text: "Contest", url: "/contest" },
+                    { text: "Problems", url: "/problems" }
                 ]}
             />
 
@@ -82,7 +70,6 @@ export default () => {
 
                             if (!problemStatement) {
                                 setProblemStatement(true);
-                                setProblemEditorial(false);
                                 setProblemSubmit(false);
                             }
                         }} 
@@ -91,27 +78,12 @@ export default () => {
                             Statement
                         </button>
                         <button 
-                            className={`py-[0.65rem] rounded-t cursor-pointer px-4 ${problemEditorial ? "text-white-0 border-border bg-dark-3" : "transition duration-200 hover:text-white-0"}`}
-                            onClick={(e) => {
-                                e.preventDefault();
-
-                                if (!problemEditorial) {
-                                    setProblemStatement(false);
-                                    setProblemEditorial(true);
-                                    setProblemSubmit(false);
-                                }
-                            }}
-                        >
-                            Editorial
-                        </button>
-                        <button 
                             className={`py-[0.65rem] rounded-t cursor-pointer px-4 ${problemSubmit ? "text-white-0 border-border bg-dark-3" : "transition duration-200 hover:text-white-0"}`}
                             onClick={(e) => {
                                 e.preventDefault(); 
 
                                 if (!problemSubmit) {
                                     setProblemStatement(false);
-                                    setProblemEditorial(false);
                                     setProblemSubmit(true);
                                 }
                             }}
@@ -123,12 +95,6 @@ export default () => {
                     {problemStatement &&
                         <div>
                             <ProblemStatement pid={problemId} />
-                        </div>
-                    }
-
-                    {problemEditorial &&
-                        <div>
-                            <ProblemEditorial />
                         </div>
                     }
 
@@ -155,12 +121,29 @@ export default () => {
                         bgColor="dark-1"
                         onClick={(e) => {
                             e.preventDefault();
+							// check if there is currently a submission
+							if (!done) {
+								alert("Please wait for the current submission to finish before submitting again.");
+								return;
+							}
+							if (!val || val.length === 0) {
+								alert("Code is empty");
+								return;
+							}
+                            if (val.length > 65536) { // 64KB
+                                alert("Code too long");
+                                return;
+                            }
+                            if (lang === "java" && !val.match(/(?:\s|\S)*public\s*class\s*Main\s*{/)) {
+                                alert("Main class not found or it is not public. Make sure your class is named Main (with a capital M)");
+                                return;
+                            }
                             setResults([]);
                             results.length = 0;
-                            setProblemEditorial(false);
                             setProblemStatement(false);
                             setProblemSubmit(true);
                             setVerdict(null);
+							setDone(false);
                             let token = localStorage.getItem("token");
                             if (!token) {
                                 router.push("/account");
@@ -178,19 +161,21 @@ export default () => {
                             ws.onmessage = (msg) => {
                                 msg = msg.data;
                                 if (msg.startsWith("error:") || msg.startsWith("IE")) {
-                                    console.error(msg);
+									console.error(msg);
+									setDone(true);
                                     return;
                                 }
                                 msg = msg.split(" ");
+                                if (msg[0] === "FIN") {
+                                    setVerdict(decodeURI(msg[1]));
+									setDone(true);
+                                    return;
+                                }
                                 msg = {
-                                    verdict: msg[0],
+                                    verdict: decodeURI(msg[0]),
                                     memory: msg[1],
                                     time: msg[2],
                                 };
-                                if (msg.memory === undefined || msg.time === undefined) {
-                                    setVerdict(msg.verdict);
-                                    return;
-                                }
                                 results.push(msg);
                                 setResults([...results]);
                             };

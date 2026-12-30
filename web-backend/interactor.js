@@ -2,100 +2,74 @@ const child_proc = require('child_process');
 const { cwd, chdir } = require('process');
 const fs = require('fs');
 
-function judge(code_file, lang, dir, ws) {
-	let child = child_proc.execFile('../judging-backend/judge', [lang, dir]);
-	let buffer = "";
+function getVerdict(code) {
+	switch (code) {
+		case 0:
+			return "AC";
+		case 1:
+			return "WA";
+		case 2:
+			return "TLE";
+		case 3:
+			return "MLE";
+		case 4:
+			return "IE";
+		case 5:
+			return "OLE";
+		case 6:
+			return "CE";
+		case 7:
+			return "IR";
+		case 8:
+			return "RTE";
+		case 9:
+			return "RTE%20(Segmentation%20Fault)";
+		case 10:
+			return "RTE%20(Floating%20Point%20Error)";
+		case 11:
+			return "RTE%20(Aborted)";
+		case 12:
+			return "RTE%20(disallowed%20system%20call)";
+		case 13:
+			return "RTE%20(illegal%20instruction)";
+		default:
+			return "RTE";
+	}
+}
+
+function judge(code_file, lang, dir, ws, jid) {
+	let child = child_proc.execFile('../judging-backend/judge', [lang, dir, jid]);
 	let time = 0;
 	let mem = 0;
 	child.stdout.on('data', (chunk) => {
-		if (buffer) {
-			if (buffer.match(/^\d+ \d+$/)) {
-				ws.send(`AC ${buffer}`);
-				mem = Math.max(mem, parseInt(buffer.split(' ')[0]));
-				time += parseInt(buffer.split(' ')[1]);
-			} else if (buffer.match(/^\d+ \d+ WA$/)) {
-				ws.send(`WA ${buffer.substring(0, buffer.length - 3)}`);
-				mem = Math.max(mem, parseInt(buffer.split(' ')[0]));
-				time += parseInt(buffer.split(' ')[1]);
-			} else if (buffer.length > 0) {
-				ws.send(`IE ${buffer}`);
-			}
-			console.log(buffer);
+		let lines = chunk.split('\n');
+		while (lines[lines.length-1] === "") lines.pop();
+		for (let i = 0; i < lines.length; i++) {
+			ws.send(`${lines[i]}`);
+			time += parseInt(lines[i].split(' ')[2]);
+			mem = Math.max(mem, parseInt(lines[i].split(' ')[1]));
 		}
-		buffer = chunk.split('\n')[chunk.split('\n').length - 2];
 	});
 	child.stderr.on('data', (chunk) => {
-		console.error(chunk);
+		ws.send(`FIN IE ${chunk}`);
 	});
 	return new Promise((resolve) => {
 		child.on('exit', (code) => {
-			if (code != 0 && code != 1 && code != 4) {
-				// handle error
-				switch (code) {
-					case 2:
-						buffer = "TLE 0 0";
-						break;
-					case 3:
-						buffer = "MLE 0 0";
-						break;
-					case 5:
-						buffer = "OLE 0 0";
-						break;
-					case 6:
-						buffer = "CE 0 0";
-						break;
-					case 7:
-						buffer = "RTE 0 0";
-						break;
-					default: {
-						// check for bitflags
-						if (code == 24) {
-							buffer = "RTE (Segmentation Fault)";
-						} else if (code == 40) {
-							buffer = "RTE (Floating Point Error)";
-						} else if (code == 72) {
-							buffer = "RTE (Aborted)";
-						} else if (code == 136) {
-							buffer = "RTE (disallowed system call)";
-						} else {
-							buffer = "RTE";
-						}
-					}
-				}
-			} else {
-				if (buffer.match(/^\d+ \d+$/)) {
-					mem = Math.max(mem, parseInt(buffer.split(' ')[0]));
-					time += parseInt(buffer.split(' ')[1]);
-					buffer = `AC ${buffer}`
-				} else if (buffer.match(/^\d+ \d+ WA$/)) {
-					mem = Math.max(mem, parseInt(buffer.split(' ')[0]));
-					time += parseInt(buffer.split(' ')[1]);
-					buffer = `WA ${buffer.substring(0, buffer.length - 3)}`;
-				} else if (buffer.length > 0) {
-					buffer = `IE ${buffer}`;
-				}
-			}
 			// remove code file and output
 			// chdir into dir
 			let c = cwd();
 			chdir(dir);
-			if (lang != 'py') {
-				try {
-					fs.rmSync(code_file);
-				} catch {}
+			try {
+				fs.rmSync(code_file);
+			} catch (err) {
+				if (err.code !== 'ENOENT') {
+					console.error(err);
+				}
 			}
-			try {
-				fs.rmSync("output.txt");
-			} catch {}
-			try {
-				fs.rmSync("a.out");
-			} catch {}
 			chdir(c);
-			ws.send(buffer);
-			ws.send(buffer.split(' ')[0]);
+			ws.send(`FIN ${getVerdict(code)} ${mem} ${time}`);
 			ws.close();
-			console.log(time, mem, buffer.split(' ')[0]);
-			resolve([time, mem, buffer.split(' ')[0]]);
+			resolve([time, mem, getVerdict(code)]);
 		});
 	});
 }
